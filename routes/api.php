@@ -99,6 +99,10 @@ Route::prefix('v1')->group(function () {
         // Rate App
         Route::post('/app/rate', [\App\Http\Controllers\ProfileController::class, 'rate']);
 
+        // App Updates (authenticated + rate-limited)
+        Route::get('/app/update', [\App\Http\Controllers\AppUpdateController::class, 'show'])
+            ->middleware('throttle:30,1');
+
         // Chat & Notifications
         Route::get("/notifications", [\App\Http\Controllers\NotificationController::class, "index"]);
         Route::post("/notifications/{id}/read", [\App\Http\Controllers\NotificationController::class, "read"]);
@@ -239,7 +243,16 @@ Route::prefix('v1')->group(function () {
         Route::post("/live-sessions/{session}/join-token", [\App\Http\Controllers\LiveSessionController::class, "joinToken"]);
         Route::get("/live-sessions/{session}/participants", [\App\Http\Controllers\LiveSessionController::class, "participants"]);
         Route::post("/live-sessions/{session}/participants/{participant}/audio", [\App\Http\Controllers\LiveSessionController::class, "setAudio"]);
+        Route::post("/live-sessions/{session}/participants/{participant}/camera", [\App\Http\Controllers\LiveSessionController::class, "setCamera"]);
+        Route::put("/live-sessions/{session}/media-settings", [\App\Http\Controllers\LiveSessionController::class, "updateMediaSettings"]);
         Route::post("/live-sessions/{session}/participants/{participant}/chat-ban", [\App\Http\Controllers\LiveSessionController::class, "banChat"]);
+
+        Route::post("/live-sessions/{session}/screen-share/request", [\App\Http\Controllers\LiveScreenShareController::class, "requestShare"]);
+        Route::get("/live-sessions/{session}/screen-share-queue", [\App\Http\Controllers\LiveScreenShareController::class, "queue"]);
+        Route::post("/screen-share-requests/{shareRequest}/approve", [\App\Http\Controllers\LiveScreenShareController::class, "approve"]);
+        Route::post("/screen-share-requests/{shareRequest}/deny", [\App\Http\Controllers\LiveScreenShareController::class, "deny"]);
+        Route::post("/live-sessions/{session}/participants/{participant}/screen-share/stop", [\App\Http\Controllers\LiveScreenShareController::class, "forceStop"]);
+        Route::post("/live-sessions/{session}/screen-share/audit", [\App\Http\Controllers\LiveScreenShareController::class, "audit"]);
         Route::post("/live-sessions/{session}/pay", [\App\Http\Controllers\LiveSessionController::class, "pay"]);
         Route::post("/live-sessions/{session}/payments/{payment}/confirm", [\App\Http\Controllers\LiveSessionController::class, "confirmPayment"]);
         Route::post("/live-sessions/{session}/pay/initiate", [\App\Http\Controllers\PaymentController::class, "initiate"]);

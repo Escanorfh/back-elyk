@@ -11,8 +11,11 @@ class PatientParticipantResource extends JsonResource
             "id" => $this->id,
             "role" => $this->role,
             "anonymous_label" => $this->anonymous_label,
+            "livekit_identity" => $this->livekit_identity,
             "status" => $this->status,
             "can_publish_audio" => (bool) $this->can_publish_audio,
+            "can_publish_video" => (bool) ($this->can_publish_video ?? true),
+            "can_publish_screen" => (bool) ($this->can_publish_screen ?? false),
         ];
     }
 }

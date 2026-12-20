@@ -14,6 +14,7 @@ class LiveSession extends Model {
         "scheduled_at" => "datetime",
         "is_public" => "boolean",
         "requires_admin_approval" => "boolean",
+        "patients_can_share_camera" => "boolean",
         "ends_at" => "datetime",
         "confirmed_at" => "datetime",
         "cancelled_at" => "datetime",
@@ -26,6 +27,7 @@ class LiveSession extends Model {
     public function reminders() { return $this->morphMany(Reminder::class, "notifiable"); }
     public function patient() { return $this->belongsTo(User::class, "patient_id"); }
     public function participants() { return $this->hasMany(LiveParticipant::class); }
+    public function screenShareRequests() { return $this->hasMany(LiveScreenShareRequest::class); }
     public function payments() { return $this->hasMany(LiveSessionPayment::class); }
     public function invites() { return $this->hasMany(LiveSessionPatient::class); }
     public function invitedPatients() {

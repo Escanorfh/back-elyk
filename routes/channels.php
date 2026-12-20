@@ -24,6 +24,18 @@ Broadcast::channel("user.{id}", function ($user, $id) {
 Broadcast::channel("admin-approvals", function ($user) {
     return $user->role === "admin";
 });
+Broadcast::channel("live.{sessionId}", function ($user, $sessionId) {
+    $session = \App\Models\LiveSession::find($sessionId);
+    if (!$session) return false;
+    if ($user->id === $session->admin_id) return true;
+    return \App\Models\LiveParticipant::where("live_session_id", $session->id)
+        ->where("user_id", $user->id)
+        ->exists();
+});
+Broadcast::channel("live.{sessionId}.admin", function ($user, $sessionId) {
+    $session = \App\Models\LiveSession::find($sessionId);
+    return $session && $user->id === $session->admin_id;
+});
 Broadcast::channel("private-live.{sessionId}.admin", function ($user, $sessionId) {
     $session = \App\Models\LiveSession::find($sessionId);
     return $session && $user->id === $session->admin_id;

@@ -49,6 +49,8 @@ return [
         'return_url' => env('FAWRY_RETURN_URL'),
         // Optional comma-separated IP allowlist for webhooks. Empty = open.
         'webhook_ips' => env('FAWRY_WEBHOOK_IPS', ''),
+        // Optional static Fawry payment link when merchant API keys are not used.
+        'payment_link' => env('FAWRY_PAYMENT_LINK'),
     ],
 
     'instapay' => [
@@ -64,6 +66,14 @@ return [
         'return_url' => env('INSTAPAY_RETURN_URL'),
         // Optional comma-separated IP allowlist for webhooks. Empty = open.
         'webhook_ips' => env('INSTAPAY_WEBHOOK_IPS', ''),
+    ],
+
+    'app_update' => [
+        'manifest_url' => env('APP_UPDATE_MANIFEST_URL', 'https://escanorfh.github.io/alyk-web/downloads.json'),
+        'allowed_hosts' => env('APP_UPDATE_ALLOWED_HOSTS', 'escanorfh.github.io'),
+        'backend_version' => env('APP_BACKEND_VERSION', '1.0.0'),
+        'backend_notes' => env('APP_BACKEND_NOTES', ''),
+        'min_client_build' => (int) env('APP_MIN_CLIENT_BUILD', 0),
     ],
 
 ];

@@ -177,7 +177,7 @@ class InstaPayService implements PaymentGatewayInterface
                 merchantRef: $merchantRef,
                 status: $status,
                 isPaid: $status === 'paid',
-                providerRef: $payment->instapay_reference_number,
+                providerRef: $payment->instapay_reference_number ?? $payment->provider_reference,
                 amount: is_numeric($payment->amount) ? (float) $payment->amount : null,
                 gatewayStatus: $payment->gateway_status,
                 rawData: ['mode' => self::MODE_DIRECT],
@@ -303,7 +303,7 @@ class InstaPayService implements PaymentGatewayInterface
         // Static doctor link wins when configured (or passed per call) —
         // the patient opens it, pays, and keeps $merchantRef in the remarks
         // so the admin can reconcile and approve.
-        $staticLink = (string) ($options['payment_link'] ?? $this->paymentLink);
+        $staticLink = trim((string) ($options['payment_link'] ?? $this->paymentLink));
 
         if ($staticLink !== '') {
             return new PaymentInitiationResult(
@@ -323,15 +323,17 @@ class InstaPayService implements PaymentGatewayInterface
             );
         }
 
-        if ($this->clinicIpa === '') {
+        $clinicIpa = trim((string) ($options['clinic_ipa'] ?? $this->clinicIpa));
+
+        if ($clinicIpa === '') {
             throw new RuntimeException(
                 'InstaPay is not configured. Set INSTAPAY_PAYMENT_LINK or INSTAPAY_CLINIC_IPA.'
             );
         }
 
         $note = (string) ($options['note'] ?? $merchantRef);
-        $deepLink = self::generateDeepLink($this->clinicIpa, $amount, $currency, $merchantRef, $note);
-        $qrString = self::generateEmvQrString($this->clinicIpa, $amount, $merchantRef);
+        $deepLink = self::generateDeepLink($clinicIpa, $amount, $currency, $merchantRef, $note);
+        $qrString = self::generateEmvQrString($clinicIpa, $amount, $merchantRef);
 
         return new PaymentInitiationResult(
             referenceNumber: $merchantRef,
@@ -340,7 +342,7 @@ class InstaPayService implements PaymentGatewayInterface
             expiryTime: now()->addHours($expiryHours),
             rawData: [
                 'mode' => self::MODE_DIRECT,
-                'clinic_ipa' => $this->clinicIpa,
+                'clinic_ipa' => $clinicIpa,
                 'amount' => $amount,
                 'currency' => $currency,
                 'merchant_ref' => $merchantRef,

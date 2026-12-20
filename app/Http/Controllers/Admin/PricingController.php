@@ -22,6 +22,9 @@ class PricingController extends Controller
                 'fawry_expiry_hours' => AppSetting::getValue('fawry_expiry_hours', 24),
                 'auto_refund_on_session_cancel' => AppSetting::getValue('auto_refund_on_session_cancel', true),
                 'discount_presets' => AppSetting::getValue('discount_presets', []),
+                'instapay_payment_link' => AppSetting::getValue('instapay_payment_link') ?: config('services.instapay.payment_link'),
+                'instapay_clinic_ipa' => AppSetting::getValue('instapay_clinic_ipa') ?: config('services.instapay.clinic_ipa'),
+                'fawry_payment_link' => AppSetting::getValue('fawry_payment_link') ?: config('services.fawry.payment_link'),
             ],
         ]);
     }
@@ -34,6 +37,9 @@ class PricingController extends Controller
         $validated = $request->validate([
             'price' => 'required|integer|min:1',
             'currency' => 'nullable|string|size:3',
+            'instapay_payment_link' => 'nullable|url|max:500',
+            'instapay_clinic_ipa' => 'nullable|string|max:255',
+            'fawry_payment_link' => 'nullable|url|max:500',
         ]);
 
         $oldPrice = AppSetting::getValue('default_session_price');
@@ -43,6 +49,12 @@ class PricingController extends Controller
 
         if (array_key_exists('currency', $validated) && $validated['currency'] !== null) {
             AppSetting::setValue('session_currency', strtoupper($validated['currency']), 'string', 'billing');
+        }
+        foreach (['instapay_payment_link', 'instapay_clinic_ipa', 'fawry_payment_link'] as $linkKey) {
+            if (array_key_exists($linkKey, $validated)) {
+                $val = trim((string) ($validated[$linkKey] ?? ''));
+                AppSetting::setValue($linkKey, $val === '' ? null : $val, 'string', 'billing');
+            }
         }
 
         \Log::info('Admin updated global session pricing.', [
@@ -58,6 +70,9 @@ class PricingController extends Controller
             'data' => [
                 'default_session_price' => AppSetting::getValue('default_session_price'),
                 'currency' => AppSetting::getValue('session_currency', 'EGP'),
+                'instapay_payment_link' => AppSetting::getValue('instapay_payment_link') ?: config('services.instapay.payment_link'),
+                'instapay_clinic_ipa' => AppSetting::getValue('instapay_clinic_ipa') ?: config('services.instapay.clinic_ipa'),
+                'fawry_payment_link' => AppSetting::getValue('fawry_payment_link') ?: config('services.fawry.payment_link'),
             ],
         ]);
     }

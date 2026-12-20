@@ -12,8 +12,11 @@ class AdminParticipantResource extends JsonResource
             "user_id" => $this->user_id,
             "role" => $this->role,
             "anonymous_label" => $this->anonymous_label,
+            "livekit_identity" => $this->livekit_identity,
             "status" => $this->status,
             "can_publish_audio" => (bool) $this->can_publish_audio,
+            "can_publish_video" => (bool) ($this->can_publish_video ?? true),
+            "can_publish_screen" => (bool) ($this->can_publish_screen ?? false),
             "user" => [
                 "id" => $this->user->id ?? null,
                 "name" => $this->user->name ?? null,

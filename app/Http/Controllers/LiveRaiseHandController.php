@@ -46,7 +46,13 @@ class LiveRaiseHandController extends Controller
         $participant = $handRequest->participant;
         $participant->update(["status" => "speaking", "can_publish_audio" => true]);
         
-        $this->liveKit->updateParticipantPermissions($session->livekit_room_name, $participant->livekit_identity, true);
+        $this->liveKit->updateParticipantPermissions(
+            $session->livekit_room_name,
+            $participant->livekit_identity,
+            true,
+            (bool) ($participant->can_publish_video ?? true),
+            (bool) ($participant->can_publish_screen ?? false)
+        );
         return response()->json(["message" => "Approved"]);
     }
 
@@ -64,7 +70,13 @@ class LiveRaiseHandController extends Controller
         if ($participant->live_session_id !== $session->id) abort(404);
         
         $participant->update(["status" => "connected", "can_publish_audio" => false]);
-        $this->liveKit->updateParticipantPermissions($session->livekit_room_name, $participant->livekit_identity, false);
+        $this->liveKit->updateParticipantPermissions(
+            $session->livekit_room_name,
+            $participant->livekit_identity,
+            false,
+            (bool) ($participant->can_publish_video ?? true),
+            (bool) ($participant->can_publish_screen ?? false)
+        );
         return response()->json(["message" => "Muted"]);
     }
 }

@@ -83,14 +83,32 @@ class PaymentController extends Controller
         ])->save();
 
         try {
-            $result = $this->gateways->driver($method)->initiatePayment($session, $user, [
+            $options = [
                 'merchant_ref' => $merchantRef,
                 'amount' => (int) $amount,
                 'currency' => $currency,
                 'expiry_hours' => $expiryHours,
                 'method' => $validated['channel'] ?? 'kiosk',
                 'customer_mobile' => $validated['customer_mobile'] ?? null,
-            ]);
+            ];
+
+            if ($method === 'instapay') {
+                $configuredLink = self::settingString('instapay_payment_link');
+                $configuredIpa = self::settingString('instapay_clinic_ipa');
+                if ($configuredLink !== '') {
+                    $options['payment_link'] = $configuredLink;
+                }
+                if ($configuredIpa !== '') {
+                    $options['clinic_ipa'] = $configuredIpa;
+                }
+            } elseif ($method === 'fawry') {
+                $configuredFawryLink = self::settingString('fawry_payment_link');
+                if ($configuredFawryLink !== '') {
+                    $options['payment_link'] = $configuredFawryLink;
+                }
+            }
+
+            $result = $this->gateways->driver($method)->initiatePayment($session, $user, $options);
         } catch (Throwable $e) {
             $this->logEvent($payment, 'failed', ['error' => $e->getMessage()]);
             \Log::warning('Payment initiation failed: '.$e->getMessage(), ['payment_id' => $payment->id]);
@@ -163,6 +181,9 @@ class PaymentController extends Controller
             'payment_status' => $payment?->status ?? 'none',
             'is_paid' => ($payment?->status ?? null) === 'paid',
             'merchant_reference' => $payment?->merchant_order_reference,
+            'provider_reference' => $payment?->provider_reference,
+            'instapay_reference_number' => $payment?->instapay_reference_number,
+            'fawry_reference_number' => $payment?->fawry_reference_number,
             'amount' => $payment ? (int) $payment->amount : null,
             'currency' => $payment?->currency,
             'payment_method' => $payment?->payment_method,
@@ -173,6 +194,40 @@ class PaymentController extends Controller
                 'rejection_reason' => $invite->rejection_reason,
             ] : null,
         ]);
+    }
+
+    /**
+     * Resolve whether each payment method is currently configured in .env or AppSetting.
+     */
+    public static function enabledMethods(): array
+    {
+        $instaPayConfig = config('services.instapay', []);
+        $instaPayMode = strtolower((string) ($instaPayConfig['mode'] ?? 'direct'));
+        $instaPayEnabled = $instaPayMode === 'aggregator'
+            ? (trim((string) ($instaPayConfig['aggregator_base_url'] ?? '')) !== ''
+                && trim((string) ($instaPayConfig['aggregator_api_key'] ?? '')) !== '')
+            : (self::settingString('instapay_payment_link') !== ''
+                || self::settingString('instapay_clinic_ipa') !== ''
+                || trim((string) ($instaPayConfig['payment_link'] ?? '')) !== ''
+                || trim((string) ($instaPayConfig['clinic_ipa'] ?? '')) !== '');
+
+        $fawryConfig = config('services.fawry', []);
+        $fawryEnabled = (trim((string) ($fawryConfig['merchant_code'] ?? '')) !== ''
+                && trim((string) ($fawryConfig['security_key'] ?? '')) !== '')
+            || self::settingString('fawry_payment_link') !== ''
+            || trim((string) ($fawryConfig['payment_link'] ?? '')) !== '';
+
+        return [
+            'instapay' => $instaPayEnabled,
+            'fawry' => $fawryEnabled,
+        ];
+    }
+
+    protected static function settingString(string $key): string
+    {
+        $value = AppSetting::getValue($key);
+
+        return is_scalar($value) ? trim((string) $value) : '';
     }
 
     // ------------------------------------------------------------------

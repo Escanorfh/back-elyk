@@ -37,6 +37,8 @@ class FawryPaymentService implements PaymentGatewayInterface
 
     protected string $returnUrl;
 
+    protected string $paymentLink;
+
     public function __construct()
     {
         $config = config('services.fawry', []);
@@ -45,6 +47,7 @@ class FawryPaymentService implements PaymentGatewayInterface
         $this->securityKey = (string) ($config['security_key'] ?? '');
         $this->baseUrl = rtrim((string) ($config['base_url'] ?? 'https://atfawry.fawrystaging.com'), '/');
         $this->returnUrl = (string) ($config['return_url'] ?? '');
+        $this->paymentLink = (string) ($config['payment_link'] ?? '');
     }
 
     // ------------------------------------------------------------------
@@ -66,8 +69,6 @@ class FawryPaymentService implements PaymentGatewayInterface
      */
     public function initiatePayment(LiveSession $session, User $patient, array $options = []): PaymentInitiationResult
     {
-        $this->ensureConfigured();
-
         $amount = $options['amount'] ?? $session->fee_amount;
 
         if ($amount === null || ! is_numeric($amount) || (float) $amount <= 0) {
@@ -77,10 +78,33 @@ class FawryPaymentService implements PaymentGatewayInterface
         $price = self::formatAmount($amount);
         $currency = (string) ($options['currency'] ?? $session->fee_currency ?? 'EGP');
         $merchantRef = (string) ($options['merchant_ref'] ?? self::generateMerchantRef($session, $patient));
+        $expiryHours = (int) ($options['expiry_hours'] ?? self::DEFAULT_EXPIRY_HOURS);
+
+        // Static Fawry link fallback when configured (env or admin setting) and
+        // merchant API keys are not provided.
+        $staticLink = trim((string) ($options['payment_link'] ?? $this->paymentLink));
+        if ($staticLink !== '' && ($this->merchantCode === '' || $this->securityKey === '')) {
+            return new PaymentInitiationResult(
+                referenceNumber: $merchantRef,
+                checkoutUrl: $staticLink,
+                deepLink: $staticLink,
+                expiryTime: now()->addHours($expiryHours),
+                rawData: [
+                    'mode' => 'link',
+                    'payment_link' => $staticLink,
+                    'amount' => $price,
+                    'currency' => $currency,
+                    'merchant_ref' => $merchantRef,
+                    'instruction' => 'Open the Fawry payment link, complete the payment, and enter your transaction reference number.',
+                ],
+            );
+        }
+
+        $this->ensureConfigured();
+
         $customerProfileId = (string) $patient->getKey();
         $itemId = (string) ($options['item_id'] ?? 'SESS-'.$session->getKey());
         $quantity = (int) ($options['quantity'] ?? 1);
-        $expiryHours = (int) ($options['expiry_hours'] ?? self::DEFAULT_EXPIRY_HOURS);
         $paymentMethod = strtolower((string) ($options['method'] ?? 'kiosk')) === 'card'
             ? self::METHOD_CARD
             : self::METHOD_KIOSK;
@@ -204,6 +228,24 @@ class FawryPaymentService implements PaymentGatewayInterface
     public function queryStatus(string $merchantRef): PaymentStatusResult
     {
         try {
+            if ($this->merchantCode === '' || $this->securityKey === '') {
+                $payment = LiveSessionPayment::where('merchant_order_reference', $merchantRef)->first();
+                if (! $payment) {
+                    return new PaymentStatusResult(merchantRef: $merchantRef, status: 'unknown');
+                }
+                $status = (string) $payment->status;
+
+                return new PaymentStatusResult(
+                    merchantRef: $merchantRef,
+                    status: $status,
+                    isPaid: $status === 'paid',
+                    providerRef: $payment->fawry_reference_number ?? $payment->provider_reference,
+                    amount: is_numeric($payment->amount) ? (float) $payment->amount : null,
+                    gatewayStatus: $payment->gateway_status,
+                    rawData: ['mode' => 'link'],
+                );
+            }
+
             $this->ensureConfigured();
 
             $signature = hash('sha256', $this->merchantCode.$merchantRef.$this->securityKey);

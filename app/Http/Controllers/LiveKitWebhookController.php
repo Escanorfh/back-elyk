@@ -86,11 +86,20 @@ class LiveKitWebhookController extends Controller
                 ->where('status', 'connected')
                 ->update(['status' => 'left', 'left_at' => now()]);
         } elseif ($eventName === 'track_published' || $eventName === 'track_unpublished') {
+            $source = $event['track']['source'] ?? null;
+            if (in_array((string) $source, ['SCREEN_SHARE', 'screen_share', '3'], true)) {
+                LiveScreenShareController::auditLog(
+                    'webhook_'.$eventName,
+                    $session,
+                    $participant,
+                    $participant?->user_id
+                );
+            }
             Log::info('LiveKit track event.', [
                 'room' => $roomName,
                 'event' => $eventName,
                 'track' => $event['track']['info']['name'] ?? null,
-                'source' => $event['track']['source'] ?? null,
+                'source' => $source,
             ]);
         }
 

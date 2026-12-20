@@ -86,6 +86,8 @@ class SessionScheduleService
             'patient_id' => 'nullable|integer|exists:users,id',
             'patient_ids' => 'nullable|array',
             'patient_ids.*' => 'integer|exists:users,id',
+            'patients_can_share_camera' => 'nullable|boolean',
+            'screen_share_mode' => 'nullable|in:ask_first,open',
             'allow_conflict' => 'nullable|boolean',
             'reminder_offsets' => 'nullable|array',
             'reminder_offsets.*' => ['integer', 'min:0', 'max:20160', 'distinct'],
@@ -125,6 +127,8 @@ class SessionScheduleService
             'location' => $data['location'] ?? null,
             'fee_amount' => $data['fee_amount'] ?? AppSetting::getValue('default_session_price'),
             'fee_currency' => $data['fee_currency'] ?? AppSetting::getValue('session_currency', 'EGP'),
+            'patients_can_share_camera' => array_key_exists('patients_can_share_camera', $data) ? (bool) $data['patients_can_share_camera'] : true,
+            'screen_share_mode' => $data['screen_share_mode'] ?? 'ask_first',
             'livekit_room_name' => 'room_'.Str::random(10),
         ]);
 
@@ -151,7 +155,7 @@ class SessionScheduleService
         $timezone = $this->timezone($data, $session);
         $payload = [];
 
-        foreach (['title', 'description', 'location', 'priority'] as $field) {
+        foreach (['title', 'description', 'location', 'priority', 'patients_can_share_camera', 'screen_share_mode'] as $field) {
             if (array_key_exists($field, $data)) {
                 $payload[$field] = $data[$field];
             }

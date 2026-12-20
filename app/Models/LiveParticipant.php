@@ -7,6 +7,8 @@ class LiveParticipant extends Model {
     protected $guarded = [];
     protected $casts = [
         "can_publish_audio" => "boolean",
+        "can_publish_video" => "boolean",
+        "can_publish_screen" => "boolean",
         "is_chat_banned" => "boolean",
         "joined_at" => "datetime",
         "left_at" => "datetime",

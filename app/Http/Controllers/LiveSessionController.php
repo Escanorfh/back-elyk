@@ -78,7 +78,10 @@ class LiveSessionController extends Controller
                 });
             }
         }
-        return response()->json(["data" => $sessions]);
+        return response()->json([
+            "data" => $sessions,
+            "enabled_payment_methods" => PaymentController::enabledMethods(),
+        ]);
     }
 
     public function store(Request $request) {
@@ -190,6 +193,7 @@ class LiveSessionController extends Controller
 
         $validated = $request->validate([
             "reference" => "nullable|string|max:255",
+            "payment_method" => "nullable|in:fawry,instapay,manual",
         ]);
 
         $payment = \App\Models\LiveSessionPayment::firstOrNew([
@@ -200,12 +204,29 @@ class LiveSessionController extends Controller
         if ($payment->exists && $payment->status === "paid") {
             return response()->json(["message" => "Already paid", "data" => $payment]);
         }
-        $payment->fill([
+
+        $ref = isset($validated["reference"]) ? trim((string) $validated["reference"]) : "";
+        $ref = $ref !== "" ? $ref : null;
+        $method = $validated["payment_method"] ?? $payment->payment_method;
+
+        $attrs = [
             "amount" => $session->fee_amount,
             "currency" => $session->fee_currency ?? "EGP",
             "status" => "pending",
-            "provider_reference" => $validated["reference"] ?? null,
-        ])->save();
+            "provider_reference" => $ref ?? $payment->provider_reference,
+        ];
+        if ($method) {
+            $attrs["payment_method"] = $method;
+        }
+        if ($ref !== null) {
+            if ($method === "instapay") {
+                $attrs["instapay_reference_number"] = $ref;
+            } elseif ($method === "fawry") {
+                $attrs["fawry_reference_number"] = $ref;
+            }
+        }
+
+        $payment->fill($attrs)->save();
 
         return response()->json(["message" => "Payment recorded, waiting for confirmation", "data" => $payment]);
     }
@@ -291,7 +312,110 @@ class LiveSessionController extends Controller
             $p->setAttribute("hand_raised",
                 $p->status === "raised_hand" || in_array($p->id, $hands));
         }
-        return response()->json(["data" => $parts]);
+        return response()->json([
+            "data" => $parts,
+            "session_settings" => [
+                "patients_can_share_camera" => (bool) ($session->patients_can_share_camera ?? true),
+                "screen_share_mode" => $session->screen_share_mode ?? "ask_first",
+            ],
+        ]);
+    }
+
+    // فتح/قفل كاميرا مشارك (الأدمن يتحكم بكاميرا أي مريض عبر LiveKit).
+    public function setCamera(Request $request, LiveSession $session, \App\Models\LiveParticipant $participant) {
+        Gate::authorize("adminManage", $session);
+        if ($participant->live_session_id !== $session->id) abort(404);
+        $validated = $request->validate(["allowed" => "required|boolean"]);
+        $allowed = (bool) $validated["allowed"];
+        $participant->update(["can_publish_video" => $allowed]);
+
+        $updated = $this->liveKit->updateParticipantPermissions(
+            $session->livekit_room_name,
+            $participant->livekit_identity,
+            (bool) $participant->can_publish_audio,
+            $allowed,
+            (bool) ($participant->can_publish_screen ?? false)
+        ) !== null;
+
+        if (!$allowed) {
+            $this->liveKit->mutePublishedTrackBySource(
+                $session->livekit_room_name,
+                $participant->livekit_identity,
+                \Livekit\TrackSource::CAMERA,
+                true
+            );
+        }
+
+        broadcast(new \App\Events\LiveParticipantPermissionsUpdatedEvent($session, $participant->fresh(), $updated));
+
+        return response()->json([
+            "message" => $allowed ? "Camera allowed" : "Camera disabled",
+            "data" => $participant->fresh(),
+        ]);
+    }
+
+    // إعدادات الكاميرا ومشاركة الشاشة على مستوى الجلسة (للأدمن فقط).
+    public function updateMediaSettings(Request $request, LiveSession $session) {
+        Gate::authorize("adminManage", $session);
+        $validated = $request->validate([
+            "patients_can_share_camera" => "sometimes|boolean",
+            "screen_share_mode" => "sometimes|in:ask_first,open",
+        ]);
+
+        $session->update($validated);
+        $session->refresh();
+
+        $patients = LiveParticipant::where("live_session_id", $session->id)
+            ->where("role", "!=", "admin")
+            ->whereNull("left_at")
+            ->get();
+
+        foreach ($patients as $p) {
+            $updates = [];
+            if (array_key_exists("patients_can_share_camera", $validated)) {
+                $updates["can_publish_video"] = (bool) $session->patients_can_share_camera;
+            }
+            if (array_key_exists("screen_share_mode", $validated)) {
+                $updates["can_publish_screen"] = $session->screen_share_mode === "open";
+            }
+            if ($updates !== []) {
+                $p->update($updates);
+                $p->refresh();
+                $updated = $this->liveKit->updateParticipantPermissions(
+                    $session->livekit_room_name,
+                    $p->livekit_identity,
+                    (bool) $p->can_publish_audio,
+                    (bool) $p->can_publish_video,
+                    (bool) $p->can_publish_screen
+                ) !== null;
+
+                if (array_key_exists("patients_can_share_camera", $validated) && !$session->patients_can_share_camera) {
+                    $this->liveKit->mutePublishedTrackBySource(
+                        $session->livekit_room_name,
+                        $p->livekit_identity,
+                        \Livekit\TrackSource::CAMERA,
+                        true
+                    );
+                }
+                if (array_key_exists("screen_share_mode", $validated) && $session->screen_share_mode !== "open") {
+                    $this->liveKit->mutePublishedTrackBySource(
+                        $session->livekit_room_name,
+                        $p->livekit_identity,
+                        \Livekit\TrackSource::SCREEN_SHARE,
+                        true
+                    );
+                }
+                broadcast(new \App\Events\LiveParticipantPermissionsUpdatedEvent($session, $p, $updated));
+            }
+        }
+
+        return response()->json([
+            "message" => "Session media settings updated.",
+            "data" => [
+                "patients_can_share_camera" => (bool) ($session->patients_can_share_camera ?? true),
+                "screen_share_mode" => $session->screen_share_mode ?? "ask_first",
+            ],
+        ]);
     }
 
     // فتح/قفل مايك مشارك (الأدمن يتحكم بمايك أي حد).
@@ -371,6 +495,10 @@ class LiveSessionController extends Controller
 
         // Gating logic will be implemented here later (Eligibility & Payment)
 
+        $isAdmin = $request->user()->role === "admin";
+        $sessionCanVideo = (bool) ($session->patients_can_share_camera ?? true);
+        $sessionOpenScreen = ($session->screen_share_mode ?? "ask_first") === "open";
+
         $participant = LiveParticipant::firstOrCreate(
             ["live_session_id" => $session->id, "user_id" => $request->user()->id],
             [
@@ -378,29 +506,78 @@ class LiveSessionController extends Controller
                 "anonymous_label" => "Participant " . (LiveParticipant::where("live_session_id", $session->id)->count() + 1),
                 "livekit_identity" => "participant_" . Str::random(12),
                 "status" => "connected",
-                "can_publish_audio" => $request->user()->role === "admin",
+                "can_publish_audio" => $isAdmin,
+                "can_publish_video" => $isAdmin ? true : $sessionCanVideo,
+                "can_publish_screen" => $isAdmin ? true : $sessionOpenScreen,
                 "joined_at" => now(),
             ]
         );
-        $participant->update(["status" => "connected", "left_at" => null]);
 
-        // السماح بالكاميرا والمايك؛ المريض يبدأ مستمعاً ويُفتح له المايك بعد قبول الأدمن لطلب رفع اليد.
-        $canPublishAudio = $participant->can_publish_audio;
-        $canPublishVideo = $request->user()->role === "admin" || $participant->can_publish_audio;
+        $canPublishAudio = $isAdmin ? true : (bool) $participant->can_publish_audio;
+        $canPublishVideo = $isAdmin ? true : ($sessionCanVideo && (bool) ($participant->can_publish_video ?? true));
+        $canPublishScreen = $isAdmin ? true : ($sessionOpenScreen || (bool) ($participant->can_publish_screen ?? false));
+
+        $participant->update([
+            "status" => "connected",
+            "left_at" => null,
+            "can_publish_audio" => $canPublishAudio,
+            "can_publish_video" => $canPublishVideo,
+            "can_publish_screen" => $canPublishScreen,
+        ]);
+        $participant->refresh();
+
+        // Ensure the LiveKit room exists even if start() ran before LiveKit was online.
+        try {
+            $this->liveKit->createRoom($session->livekit_room_name);
+        } catch (\Throwable $e) {
+            \Log::warning("LiveKit createRoom during joinToken failed: " . $e->getMessage());
+        }
 
         $token = $this->liveKit->createAccessToken(
             $session->livekit_room_name,
             $participant->livekit_identity,
             $participant->anonymous_label,
             $canPublishAudio,
-            $canPublishVideo
+            $canPublishVideo,
+            $canPublishScreen
         );
+
+        $realtime = null;
+        if (config("broadcasting.default") === "reverb" && config("broadcasting.connections.reverb.key")) {
+            $scheme = config("broadcasting.connections.reverb.options.scheme", "http") === "https" ? "wss" : "ws";
+            $host = config("broadcasting.connections.reverb.options.host", "127.0.0.1");
+            $port = config("broadcasting.connections.reverb.options.port", 8080);
+            $realtime = [
+                "ws_url" => "{$scheme}://{$host}:{$port}",
+                "app_key" => config("broadcasting.connections.reverb.key"),
+                "channel" => $isAdmin ? "live.{$session->id}.admin" : "live.{$session->id}",
+            ];
+        }
+
+        $wsUrl = (string) config("services.livekit.ws_url", "ws://127.0.0.1:7880");
+        $wsParts = parse_url($wsUrl);
+        $reqHost = (string) $request->getHost();
+        if (
+            is_array($wsParts)
+            && in_array($wsParts["host"] ?? "", ["127.0.0.1", "localhost"], true)
+            && $reqHost !== ""
+            && ! in_array($reqHost, ["127.0.0.1", "localhost"], true)
+        ) {
+            $scheme = $wsParts["scheme"] ?? "ws";
+            $port = isset($wsParts["port"]) ? ":" . $wsParts["port"] : "";
+            $wsUrl = "{$scheme}://{$reqHost}{$port}";
+        }
 
         return response()->json(["data" => [
             "token" => $token,
-            "livekit_url" => config("services.livekit.ws_url", "ws://127.0.0.1:7880"),
-            "participant" => $request->user()->role === "admin" 
-                ? new \App\Http\Resources\AdminParticipantResource($participant) 
+            "livekit_url" => $wsUrl,
+            "session_settings" => [
+                "patients_can_share_camera" => $sessionCanVideo,
+                "screen_share_mode" => $session->screen_share_mode ?? "ask_first",
+            ],
+            "realtime" => $realtime,
+            "participant" => $isAdmin
+                ? new \App\Http\Resources\AdminParticipantResource($participant)
                 : new \App\Http\Resources\PatientParticipantResource($participant)
         ]]);
     }
