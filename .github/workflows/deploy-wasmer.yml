@@ -65,4 +65,6 @@ jobs:
           wasmer config set registry.url https://registry.wasmer.io/graphql
           wasmer config set registry.token "$TOKEN"
           wasmer whoami || true
+          sed -i "s/^version = \".*\"/version = \"1.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}\"/" wasmer.toml
+          grep '^version' wasmer.toml
           wasmer deploy --non-interactive
