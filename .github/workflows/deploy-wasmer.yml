@@ -61,6 +61,8 @@ jobs:
           TOKEN="$(printf '%s' "$WASMER_TOKEN" | tr -d '[:space:]')"
           export WASMER_TOKEN="$TOKEN"
           wasmer --version
+          echo "TOKEN_LEN=${#TOKEN}"
+          wasmer config set registry.url https://registry.wasmer.io/graphql
           wasmer config set registry.token "$TOKEN"
-          wasmer whoami
+          wasmer whoami || true
           wasmer deploy --non-interactive
