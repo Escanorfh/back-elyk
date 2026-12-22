@@ -9,6 +9,9 @@ class LiveSession extends Model {
     use HasFactory;
     protected $guarded = [];
     protected $casts = [
+        "admin_id" => "integer",
+        "patient_id" => "integer",
+        "rescheduled_by" => "integer",
         "started_at" => "datetime",
         "ended_at" => "datetime",
         "scheduled_at" => "datetime",

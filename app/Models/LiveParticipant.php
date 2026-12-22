@@ -6,6 +6,8 @@ class LiveParticipant extends Model {
     use HasFactory;
     protected $guarded = [];
     protected $casts = [
+        "live_session_id" => "integer",
+        "user_id" => "integer",
         "can_publish_audio" => "boolean",
         "can_publish_video" => "boolean",
         "can_publish_screen" => "boolean",

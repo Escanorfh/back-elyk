@@ -286,17 +286,17 @@ class LiveSessionController extends Controller
 
     // هل يحق للمستخدم رؤية/دخول الجلسة؟ (مدعو — أو عامة بلا دعوات)
     protected function canAccess(LiveSession $session, \App\Models\User $user): bool {
-        if ($user->role === "admin") return $user->id === $session->admin_id;
+        if ($user->role === "admin") return (int) $user->id === (int) $session->admin_id;
         if ($session->invites()->exists()) {
             return $session->invites()->where("patient_id", $user->id)->exists();
         }
-        return $session->patient_id === null || $session->patient_id === $user->id;
+        return $session->patient_id === null || (int) $session->patient_id === (int) $user->id;
     }
 
     // قائمة المشاركين في الغرفة (للأدمن والإدارة داخل الغرفة).
     public function participants(Request $request, LiveSession $session) {
         $user = $request->user();
-        $isOwner = $user->id === $session->admin_id;
+        $isOwner = (int) $user->id === (int) $session->admin_id;
         $isJoined = \App\Models\LiveParticipant::where("live_session_id", $session->id)
             ->where("user_id", $user->id)->exists();
         if (!$isOwner && !$isJoined) abort(403);

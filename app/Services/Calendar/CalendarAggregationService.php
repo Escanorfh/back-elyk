@@ -138,7 +138,7 @@ class CalendarAggregationService
                 bucket: $this->phase($start, (string) $session->status, $timezone, $now),
                 overdue: false,
                 participantCount: (int) ($session->invites_count ?: ($session->patient_id === null ? 0 : 1)),
-                editableByUser: $actor->role === 'admin' && $actor->id === $session->admin_id,
+                editableByUser: $actor->role === 'admin' && (int) $actor->id === (int) $session->admin_id,
                 reminderOffsets: $reminders[$session->getKey()] ?? [],
             );
         });

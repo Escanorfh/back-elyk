@@ -284,13 +284,13 @@ class PaymentController extends Controller
     protected function canAccess(LiveSession $session, \App\Models\User $user): bool
     {
         if ($user->role === 'admin') {
-            return $user->id === $session->admin_id;
+            return (int) $user->id === (int) $session->admin_id;
         }
 
         if ($session->invites()->exists()) {
             return $session->invites()->where('patient_id', $user->id)->exists();
         }
 
-        return $session->patient_id === null || $session->patient_id === $user->id;
+        return $session->patient_id === null || (int) $session->patient_id === (int) $user->id;
     }
 }
