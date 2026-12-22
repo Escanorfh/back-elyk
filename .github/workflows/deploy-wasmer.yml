@@ -57,4 +57,10 @@ jobs:
         env:
           WASMER_TOKEN: ${{ secrets.WASMER_TOKEN }}
         run: |
+          set -euo pipefail
+          TOKEN="$(printf '%s' "$WASMER_TOKEN" | tr -d '[:space:]')"
+          export WASMER_TOKEN="$TOKEN"
+          wasmer --version
+          wasmer config set registry.token "$TOKEN"
+          wasmer whoami
           wasmer deploy --non-interactive
