@@ -3,7 +3,10 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use App\Events\AttemptFinalized;
 use App\Listeners\AdvanceIntakeBattery;
 use App\Listeners\DraftPatientPath;
@@ -46,5 +49,33 @@ class AppServiceProvider extends ServiceProvider
                 return $isValid && $lastActivity && $lastActivity->gte(now()->subDays(60));
             }
         );
+
+        $this->ensurePendingMigrationsApplied();
+    }
+
+    private function ensurePendingMigrationsApplied(): void
+    {
+        if (app()->runningInConsole() || app()->runningUnitTests()) {
+            return;
+        }
+
+        $marker = rtrim((string) sys_get_temp_dir(), '/\\') . '/aalyk_schema_2026_12_13_02.ok';
+        if (is_file($marker)) {
+            return;
+        }
+
+        try {
+            if (
+                Schema::hasTable('migrations') && (
+                    ! Schema::hasColumn('live_participants', 'can_publish_video') ||
+                    ! Schema::hasTable('live_screen_share_requests')
+                )
+            ) {
+                Artisan::call('migrate', ['--force' => true]);
+            }
+            @file_put_contents($marker, '1');
+        } catch (\Throwable $e) {
+            Log::warning('Automatic migration check failed: ' . $e->getMessage());
+        }
     }
 }
