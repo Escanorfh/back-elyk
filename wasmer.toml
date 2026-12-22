@@ -16,3 +16,8 @@ runner = "wasi"
 
 [command.annotations.wasi]
 main-args = ["-t", "/app/public", "-S", "localhost:8080"]
+
+[[command]]
+name = "php"
+module = "php/php:php"
+runner = "wasi"
