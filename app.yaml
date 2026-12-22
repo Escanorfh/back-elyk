@@ -13,6 +13,8 @@ env:
   LOG_CHANNEL: stderr
   LOG_LEVEL: error
   APP_KEY: base64:9NaPiBBcAPrMQhgAq7A4HDcQRy3cR+ZBb8NX1OC3+vc=
+  APP_BACKEND_VERSION: '1.0.0'
+  APP_MIN_CLIENT_BUILD: '0'
   DB_CONNECTION: mysql
   SESSION_DRIVER: database
   CACHE_STORE: database
@@ -45,21 +47,5 @@ jobs:
       - artisan
       - migrate
       - --force
-annotations:
-  anybuild.run/config:
-    composer_build_script: post-update-cmd
-    composer_enable: true
-    name: out
-    node_build_command: npm run build
-    node_install_inputs:
-    - package.json
-    node_package_manager: npm
-    npm_version: '11'
-    php_framework: laravel
-    php_public_dir: public
-    phpix: true
-  anybuild.run/provider: laravel
-  anybuild.run/version: 0.33.2
-  wasmer.io/version: 7.5.0
 enableDatabase: true
 enable_email: true

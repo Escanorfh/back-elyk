@@ -1,0 +1,60 @@
+name: Deploy to Wasmer Edge
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-wasmer
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify WASMER_TOKEN secret is configured
+        env:
+          WASMER_TOKEN: ${{ secrets.WASMER_TOKEN }}
+        run: |
+          if [ -z "$WASMER_TOKEN" ]; then
+            echo "::error::Missing WASMER_TOKEN repository secret. Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, mbstring, zip, bcmath, intl
+          tools: composer:v2
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install production dependencies and build assets
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          composer install --no-dev --optimize-autoloader --no-interaction --ignore-platform-reqs
+          npm ci --no-audit --no-fund
+          npm run build
+          rm -rf .env node_modules .git .github tests docker scratch livekit-bin
+          rm -f fill_*.php fix_*.php update_*.php Dockerfile docker-compose.yml render.yaml deploy-ignore-infinityfree.txt start-server.bat
+          rm -f storage/logs/*.log storage/framework/views/*.php
+
+      - name: Setup Wasmer CLI
+        uses: wasmerio/setup-wasmer@v3.1
+
+      - name: Deploy package to Wasmer Edge
+        env:
+          WASMER_TOKEN: ${{ secrets.WASMER_TOKEN }}
+        run: |
+          wasmer deploy --non-interactive
