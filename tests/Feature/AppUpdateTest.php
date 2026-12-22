@@ -14,6 +14,7 @@ class AppUpdateTest extends TestCase
     public function test_unauthenticated_client_cannot_query_app_update_route(): void
     {
         $this->getJson('/api/v1/app/update')->assertStatus(401);
+        $this->get('/api/v1/app/update')->assertStatus(401);
     }
 
     public function test_authenticated_app_update_strips_untrusted_hosts_and_invalid_hashes(): void
